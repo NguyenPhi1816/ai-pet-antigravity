@@ -1,0 +1,20 @@
+[package]
+name = "ai-pet-antigravity"
+version = "0.1.0"
+description = "AI Pet Antigravity - Black Cat Todo Reminder"
+authors = ["Antigravity"]
+edition = "2021"
+
+[lib]
+name = "ai_pet_antigravity_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["tray-icon"] }
+tauri-plugin-autostart = "2"
+tauri-plugin-single-instance = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

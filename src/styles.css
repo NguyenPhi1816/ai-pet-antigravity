@@ -1,0 +1,640 @@
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body,
+#root {
+  width: 100%;
+  height: 100%;
+  background: transparent;
+  overflow: hidden;
+  font-family:
+    "Segoe UI",
+    system-ui,
+    -apple-system,
+    sans-serif;
+  user-select: none;
+}
+
+.pet-root {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  padding: 6px 0 0 0;
+  gap: 4px;
+}
+
+/* Speech Bubble */
+.speech-bubble {
+  max-width: 310px;
+  background: rgba(24, 24, 27, 0.92);
+  color: #f4f4f5;
+  border: 1px solid rgba(139, 92, 246, 0.45);
+  border-radius: 14px;
+  padding: 9px 13px;
+  font-size: 12.5px;
+  line-height: 1.4;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  cursor: pointer;
+  animation: fadeInUp 0.2s ease-out;
+}
+
+/* Black Cat Sprite */
+.cat-container {
+  position: relative;
+  width: 128px;
+  height: 128px;
+  cursor: grab;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.cat-container:active {
+  cursor: grabbing;
+}
+
+.cat-flip {
+  width: 128px;
+  height: 128px;
+  pointer-events: none;
+}
+
+/* Todo Panel */
+.todo-panel {
+  width: 100%;
+  max-height: 315px;
+  background: rgba(18, 18, 24, 0.94);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(139, 92, 246, 0.4);
+  border-radius: 16px;
+  color: #f4f4f5;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+}
+
+.panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 12px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  cursor: grab;
+}
+
+.panel-actions {
+  display: flex;
+  gap: 4px;
+}
+
+.icon-btn {
+  background: rgba(255, 255, 255, 0.06);
+  border: none;
+  color: #d4d4d8;
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.icon-btn:hover {
+  background: rgba(139, 92, 246, 0.3);
+  color: #fff;
+}
+
+.add-todo-form {
+  display: flex;
+  gap: 6px;
+  padding: 8px 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.add-todo-form input {
+  flex: 1;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 8px;
+  padding: 6px 10px;
+  color: #fff;
+  font-size: 12px;
+  outline: none;
+}
+
+.add-todo-form input:focus {
+  border-color: #8b5cf6;
+}
+
+.add-todo-form button {
+  background: #8b5cf6;
+  border: none;
+  color: #fff;
+  width: 28px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.todo-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 6px 8px 6px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.todo-list::-webkit-scrollbar {
+  width: 5px;
+}
+
+.todo-list::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.todo-list::-webkit-scrollbar-thumb {
+  background: rgba(139, 92, 246, 0.35);
+  border-radius: 999px;
+}
+
+.panel-tabs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.tab-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 28px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid transparent;
+  color: #a1a1aa;
+  padding: 0 10px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.tab-btn.active {
+  background: rgba(139, 92, 246, 0.25);
+  border-color: rgba(139, 92, 246, 0.45);
+  color: #fff;
+}
+
+.chat-view {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+.chat-messages {
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.chat-messages::-webkit-scrollbar {
+  width: 5px;
+}
+
+.chat-messages::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.chat-messages::-webkit-scrollbar-thumb {
+  background: rgba(139, 92, 246, 0.35);
+  border-radius: 999px;
+}
+
+.chat-msg {
+  display: flex;
+}
+
+.chat-msg.user {
+  justify-content: flex-end;
+}
+
+.chat-msg.cat {
+  justify-content: flex-start;
+}
+
+.chat-bubble {
+  max-width: 85%;
+  padding: 7px 10px;
+  border-radius: 12px;
+  font-size: 12px;
+  line-height: 1.4;
+  white-space: pre-line;
+}
+
+.chat-msg.user .chat-bubble {
+  background: #7c3aed;
+  color: #fff;
+  border-bottom-right-radius: 4px;
+}
+
+.chat-msg.cat .chat-bubble {
+  background: rgba(255, 255, 255, 0.08);
+  color: #f4f4f5;
+  border-bottom-left-radius: 4px;
+}
+
+.chat-bubble.typing {
+  color: #c4b5fd;
+  font-style: italic;
+  animation: pulseTyping 1.2s ease-in-out infinite;
+}
+
+@keyframes pulseTyping {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.chat-chips {
+  display: flex;
+  gap: 6px;
+  padding: 4px 10px;
+  overflow-x: auto;
+}
+
+.chat-chips button {
+  background: rgba(139, 92, 246, 0.16);
+  border: 1px solid rgba(139, 92, 246, 0.3);
+  color: #ddd6fe;
+  font-size: 11px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.chat-chips button:hover {
+  background: rgba(139, 92, 246, 0.3);
+}
+
+.chat-input-form {
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+  border-bottom: none;
+}
+
+.todo-list::-webkit-scrollbar-thumb:hover {
+  background: rgba(139, 92, 246, 0.65);
+}
+
+.todo-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 5px 7px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.04);
+  cursor: pointer;
+}
+
+.todo-item.todo-child {
+  background: rgba(255, 255, 255, 0.025);
+  padding: 4px 6px;
+}
+
+.todo-parent-text {
+  font-weight: 600;
+  color: #f4f4f5;
+}
+
+.project-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 4px;
+}
+
+.project-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  background: rgba(139, 92, 246, 0.14);
+  border: 1px solid rgba(139, 92, 246, 0.28);
+  color: #ddd6fe;
+  padding: 5px 8px;
+  border-radius: 8px;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.project-header:hover {
+  background: rgba(139, 92, 246, 0.24);
+}
+
+.project-header-left {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.project-badge {
+  background: rgba(139, 92, 246, 0.35);
+  color: #fff;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10.5px;
+}
+
+.project-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-left: 2px;
+}
+
+.parent-block {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.parent-row-wrap {
+  display: flex;
+  align-items: flex-start;
+  gap: 2px;
+}
+
+.tree-toggle {
+  background: transparent;
+  border: none;
+  color: #a1a1aa;
+  width: 16px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.tree-toggle:hover {
+  color: #fff;
+}
+
+.tree-spacer {
+  width: 16px;
+  flex-shrink: 0;
+}
+
+.children-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-left: 22px;
+  padding-left: 8px;
+  border-left: 1.5px solid rgba(139, 92, 246, 0.35);
+}
+
+.todo-item.done {
+  opacity: 0.55;
+}
+
+.todo-item.done .todo-text {
+  text-decoration: line-through;
+}
+
+.checkbox {
+  width: 16px;
+  height: 16px;
+  min-width: 16px;
+  border-radius: 5px;
+  border: 1.5px solid #8b5cf6;
+  background: transparent;
+  color: #fff;
+  display: grid;
+  place-items: center;
+  margin-top: 2px;
+  cursor: pointer;
+}
+
+.checkbox.checked {
+  background: #8b5cf6;
+}
+
+.todo-content {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.todo-text {
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.todo-source {
+  font-size: 10px;
+  color: #a78bfa;
+}
+
+.empty-state {
+  font-size: 12px;
+  color: #a1a1aa;
+  text-align: center;
+  padding: 18px 8px;
+}
+
+.panel-footer {
+  padding: 8px 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 11.5px;
+  color: #d4d4d8;
+}
+
+.autostart-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.spin {
+  animation: spin 1s linear infinite;
+}
+
+@keyframes antigravityFloat {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-9px);
+  }
+}
+
+@keyframes wagTail {
+  0%,
+  100% {
+    transform: rotate(-5deg);
+  }
+  50% {
+    transform: rotate(10deg);
+  }
+}
+
+@keyframes happyBounce {
+  0%,
+  100% {
+    transform: translateY(0px) scale(1);
+  }
+  50% {
+    transform: translateY(-10px) scale(1.04);
+  }
+}
+
+@keyframes fadeInUp {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Full Markdown todo view */
+.md-file-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.md-file-name {
+  font-size: 11px;
+  font-weight: 600;
+  color: #fbbf24;
+  padding: 4px 6px 2px;
+  opacity: 0.9;
+}
+
+.md-doc {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.md-heading {
+  font-weight: 700;
+  color: #f3f4f6;
+  padding: 4px 4px 2px;
+}
+
+.md-h1 {
+  font-size: 13px;
+  color: #fde68a;
+}
+
+.md-h2 {
+  font-size: 12.5px;
+}
+
+.md-h3,
+.md-h4 {
+  font-size: 12px;
+  color: #d1d5db;
+}
+
+.md-line {
+  font-size: 12px;
+  color: #cbd5e1;
+  padding: 2px 6px;
+  line-height: 1.4;
+}
+
+.md-bullet {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  font-size: 12px;
+  color: #d1d5db;
+  padding: 2px 4px;
+  line-height: 1.4;
+}
+
+.md-bullet-mark {
+  color: #fbbf24;
+  font-weight: 700;
+}
+
+.md-quote {
+  font-size: 11.5px;
+  color: #9ca3af;
+  border-left: 2px solid #f59e0b;
+  padding: 2px 8px;
+  margin: 2px 4px;
+}
+
+.md-hr {
+  border: none;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+  margin: 4px 2px;
+}
+
+.md-spacer {
+  height: 4px;
+}
+
+.md-empty-project {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  font-size: 11.5px;
+  color: #9ca3af;
+}
+
+.md-create-btn {
+  border: 1px solid rgba(245, 158, 11, 0.45);
+  background: rgba(245, 158, 11, 0.14);
+  color: #fbbf24;
+  border-radius: 6px;
+  padding: 3px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.md-create-btn:hover {
+  background: rgba(245, 158, 11, 0.25);
+}
