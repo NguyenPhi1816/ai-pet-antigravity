@@ -40,9 +40,19 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           tagName: v__VERSION__
-          releaseName: AI Pet Antigravity v__VERSION__
+          releaseName: "AI Pet Antigravity v__VERSION__"
+          args: --bundles nsis,msi
+          generateReleaseNotes: true
           releaseBody: |
-            Tải file `*-setup.exe` bên dưới để cài đặt trên Windows.
-            (Nếu Windows SmartScreen hiện cảnh báo, chọn **More info** → **Run anyway**).
+            ## 🐾 AI Pet Antigravity v__VERSION__ (Windows x64)
+
+            ### 📦 Hướng dẫn tải & cài đặt
+            | File | Khuyên dùng cho |
+            | :--- | :--- |
+            | **`*-setup.exe`** | Người dùng phổ thông — trình cài đặt nhanh (khuyên dùng) |
+            | **`*.msi`** | Cài đặt chuẩn Windows Installer / triển khai hệ thống |
+
+            > **Yêu cầu hệ thống:** Windows 10 / Windows 11 (64-bit).
+            > **Lưu ý Windows SmartScreen:** Do ứng dụng chưa ký số, lần đầu mở có thể hiện cảnh báo *"Windows protected your PC"* — bấm **More info** → **Run anyway** để tiếp tục.
           releaseDraft: false
           prerelease: false
