@@ -1,6 +1,6 @@
 [package]
 name = "ai-pet-antigravity"
-version = "0.1.0"
+version = "0.1.1"
 description = "AI Pet Antigravity - Black Cat Todo Reminder"
 authors = ["Antigravity"]
 edition = "2021"

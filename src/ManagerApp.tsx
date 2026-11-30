@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import {
   Bot,
@@ -9,13 +9,13 @@ import {
   FileJson,
   Plus,
   Trash2,
-  Check,
   Sparkles,
   RotateCw,
 } from "lucide-react";
-import { PET_REGISTRY, getPetProfile } from "./data/pets";
+import { PET_MENU_REGISTRY } from "./data/menus";
+import { PET_REGISTRY, getPetProfile, getResolvedPetConfig } from "./data/pets";
 import appIcon from "./assets/app-icon.png";
-import { AppSettings, CatMood } from "./types";
+import { AppSettings, CatMood, PetMenuId } from "./types";
 import "./manager.css";
 
 type NavTab = "cats" | "settings" | "ai-guide";
@@ -32,6 +32,7 @@ const PREVIEW_MOODS: { mood: CatMood; label: string }[] = [
 export default function ManagerApp() {
   const [tab, setTab] = useState<NavTab>("cats");
   const [settings, setSettings] = useState<AppSettings | null>(null);
+  const [selectedPetId, setSelectedPetId] = useState<string>("mochi");
   const [petVisible, setPetVisible] = useState(true);
   const [previewMood, setPreviewMood] = useState<CatMood>("idle");
   const [nameDraft, setNameDraft] = useState("");
@@ -40,6 +41,7 @@ export default function ManagerApp() {
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [agyStatus, setAgyStatus] = useState<{ installed: boolean; path: string } | null>(null);
   const [agyHookEnabled, setAgyHookEnabled] = useState<boolean>(false);
+  const toastTimerRef = useRef<number | null>(null);
 
   const checkAgyStatus = async () => {
     try {
@@ -70,8 +72,12 @@ export default function ManagerApp() {
 
   const showToast = (msg: string) => {
     setStatusMessage(msg);
-    setTimeout(() => {
-      setStatusMessage((curr) => (curr === msg ? null : curr));
+    if (toastTimerRef.current) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    toastTimerRef.current = window.setTimeout(() => {
+      setStatusMessage(null);
+      toastTimerRef.current = null;
     }, 2600);
   };
 
@@ -87,7 +93,9 @@ export default function ManagerApp() {
   useEffect(() => {
     invoke<AppSettings>("get_settings").then((loaded) => {
       setSettings(loaded);
-      setNameDraft(loaded.pet.name);
+      const firstId = loaded.pets[0]?.id ?? "mochi";
+      setSelectedPetId(firstId);
+      setNameDraft(getResolvedPetConfig(loaded.pets, firstId).name);
     });
     refreshPetVisibility();
     checkAgyStatus();
@@ -115,34 +123,61 @@ export default function ManagerApp() {
     }
   };
 
-  const handleSelectPet = async (petId: string) => {
+  const upsertPetConfig = (
+    pets: AppSettings["pets"],
+    petId: string,
+    updater: (prev: ReturnType<typeof getResolvedPetConfig>) => ReturnType<typeof getResolvedPetConfig>
+  ) => {
+    const resolved = getResolvedPetConfig(pets, petId);
+    const updated = updater(resolved);
+    const exists = pets.some((p) => p.id === petId);
+    return exists
+      ? pets.map((p) => (p.id === petId ? updated : p))
+      : [...pets, updated];
+  };
+
+  const handleTogglePetEnabled = async (petId: string) => {
     if (!settings) return;
-    const profile = getPetProfile(petId);
-    setNameDraft(profile.defaultName);
+    const resolved = getResolvedPetConfig(settings.pets, petId);
+    const nextEnabled = !resolved.enabled;
+    const nextPets = upsertPetConfig(settings.pets, petId, (prev) => ({
+      ...prev,
+      enabled: nextEnabled,
+    }));
+
     await persistSettings(
-      {
-        ...settings,
-        pet: {
-          ...settings.pet,
-          activePetId: profile.id,
-          name: profile.defaultName,
-        },
-      },
-      `Đã chuyển sang bé ${profile.defaultName}`
+      { ...settings, pets: nextPets },
+      nextEnabled
+        ? `Đã bật hiển thị ${resolved.name} trên màn hình`
+        : `Đã ẩn ${resolved.name}`
+    );
+  };
+
+  const handleChangePetMenu = async (petId: string, menuId: PetMenuId) => {
+    if (!settings) return;
+    const resolved = getResolvedPetConfig(settings.pets, petId);
+    const menuLabel =
+      PET_MENU_REGISTRY.find((m) => m.id === menuId)?.label ?? menuId;
+    const nextPets = upsertPetConfig(settings.pets, petId, (prev) => ({
+      ...prev,
+      menuId,
+    }));
+    await persistSettings(
+      { ...settings, pets: nextPets },
+      `Đã gắn menu "${menuLabel}" cho ${resolved.name}`
     );
   };
 
   const handleSaveName = async () => {
     if (!settings) return;
-    const trimmed = nameDraft.trim() || "Mochi";
+    const profile = getPetProfile(selectedPetId);
+    const trimmed = nameDraft.trim() || profile.defaultName;
+    const nextPets = upsertPetConfig(settings.pets, profile.id, (prev) => ({
+      ...prev,
+      name: trimmed,
+    }));
     await persistSettings(
-      {
-        ...settings,
-        pet: {
-          ...settings.pet,
-          name: trimmed,
-        },
-      },
+      { ...settings, pets: nextPets },
       `Đã đổi tên thành ${trimmed}`
     );
   };
@@ -163,7 +198,8 @@ export default function ManagerApp() {
     setNewSourcePath("");
   };
 
-  const activePet = getPetProfile(settings?.pet.activePetId);
+  const selectedPet = getPetProfile(selectedPetId);
+  const selectedConfig = getResolvedPetConfig(settings?.pets, selectedPet.id);
 
   return (
     <div className="mgr-shell">
@@ -244,17 +280,20 @@ export default function ManagerApp() {
             <section className="mgr-hero">
               <div className="mgr-hero-stage">
                 <img
-                  src={activePet.animations[previewMood]}
-                  alt={activePet.defaultName}
+                  src={selectedPet.animations[previewMood]}
+                  alt={selectedConfig.name}
                   className="mgr-hero-img"
                 />
               </div>
               <div className="mgr-hero-body">
                 <div className="mgr-hero-badge">
-                  <Sparkles size={13} /> Đang đồng hành trên màn hình
+                  <Sparkles size={13} />{" "}
+                  {selectedConfig.enabled
+                    ? "Đang hiển thị trên màn hình"
+                    : "Đang ẩn"}
                 </div>
-                <h2>{settings.pet.name}</h2>
-                <p className="mgr-hero-desc">{activePet.description}</p>
+                <h2>{selectedConfig.name}</h2>
+                <p className="mgr-hero-desc">{selectedPet.description}</p>
 
                 <div className="mgr-name-row">
                   <input
@@ -290,33 +329,68 @@ export default function ManagerApp() {
               <div className="mgr-section-title">Danh sách các bé mèo ({PET_REGISTRY.length})</div>
               <div className="mgr-cat-grid">
                 {PET_REGISTRY.map((pet) => {
-                  const isActive = activePet.id === pet.id;
+                  const isSelected = selectedPet.id === pet.id;
+                  const resolved = getResolvedPetConfig(settings?.pets, pet.id);
                   return (
                     <div
                       key={pet.id}
-                      className={`mgr-cat-card ${isActive ? "active" : ""}`}
+                      className={`mgr-cat-card ${isSelected ? "active" : ""}`}
+                      onClick={() => {
+                        setSelectedPetId(pet.id);
+                        setNameDraft(resolved.name);
+                      }}
                     >
                       <div className="mgr-cat-thumb">
-                        <img src={pet.preview} alt={pet.defaultName} />
+                        <img src={pet.preview} alt={resolved.name} />
                       </div>
                       <div className="mgr-cat-info">
                         <div className="mgr-cat-top">
-                          <span className="mgr-cat-name">{pet.defaultName}</span>
-                          {isActive && (
-                            <span className="mgr-active-tag">
-                              <Check size={12} /> Đang chọn
-                            </span>
-                          )}
+                          <span className="mgr-cat-name">{resolved.name}</span>
+                          <button
+                            type="button"
+                            role="switch"
+                            aria-checked={resolved.enabled}
+                            title={
+                              resolved.enabled
+                                ? "Đang hiện — nhấn để ẩn"
+                                : "Đang ẩn — nhấn để hiện"
+                            }
+                            className={`mgr-toggle-pill ${resolved.enabled ? "on" : ""}`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleTogglePetEnabled(pet.id);
+                            }}
+                          >
+                            <span className="mgr-toggle-knob" />
+                          </button>
                         </div>
                         <p className="mgr-cat-desc">{pet.description}</p>
-                        {!isActive && (
-                          <button
-                            className="mgr-btn primary sm"
-                            onClick={() => handleSelectPet(pet.id)}
+                        <div onClick={(e) => e.stopPropagation()}>
+                          <label
+                            style={{
+                              display: "block",
+                              fontSize: "11px",
+                              color: "#a1a1aa",
+                              marginBottom: "4px",
+                            }}
                           >
-                            Chọn bé này
-                          </button>
-                        )}
+                            Menu công việc
+                          </label>
+                          <select
+                            className="mgr-input"
+                            style={{ width: "100%", padding: "6px 8px", fontSize: "12px" }}
+                            value={resolved.menuId}
+                            onChange={(e) =>
+                              handleChangePetMenu(pet.id, e.target.value)
+                            }
+                          >
+                            {PET_MENU_REGISTRY.map((m) => (
+                              <option key={m.id} value={m.id}>
+                                {m.label}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
                       </div>
                     </div>
                   );
@@ -340,11 +414,11 @@ export default function ManagerApp() {
                 <input
                   type="checkbox"
                   className="mgr-switch"
-                  checked={settings.pet.alwaysOnTop}
+                  checked={settings.general.alwaysOnTop}
                   onChange={(e) =>
                     persistSettings({
                       ...settings,
-                      pet: { ...settings.pet, alwaysOnTop: e.target.checked },
+                      general: { ...settings.general, alwaysOnTop: e.target.checked },
                     })
                   }
                 />
@@ -358,11 +432,11 @@ export default function ManagerApp() {
                 <input
                   type="checkbox"
                   className="mgr-switch"
-                  checked={settings.pet.walkOnTaskbar}
+                  checked={settings.general.walkOnTaskbar}
                   onChange={(e) =>
                     persistSettings({
                       ...settings,
-                      pet: { ...settings.pet, walkOnTaskbar: e.target.checked },
+                      general: { ...settings.general, walkOnTaskbar: e.target.checked },
                     })
                   }
                 />
@@ -376,11 +450,11 @@ export default function ManagerApp() {
                 <input
                   type="checkbox"
                   className="mgr-switch"
-                  checked={settings.pet.soundEnabled ?? true}
+                  checked={settings.general.soundEnabled ?? true}
                   onChange={(e) =>
                     persistSettings({
                       ...settings,
-                      pet: { ...settings.pet, soundEnabled: e.target.checked },
+                      general: { ...settings.general, soundEnabled: e.target.checked },
                     })
                   }
                 />
@@ -398,16 +472,16 @@ export default function ManagerApp() {
                     max={100}
                     step={5}
                     className="mgr-range"
-                    disabled={!(settings.pet.soundEnabled ?? true)}
-                    value={settings.pet.soundVolume ?? 80}
+                    disabled={!(settings.general.soundEnabled ?? true)}
+                    value={settings.general.soundVolume ?? 80}
                     onChange={(e) =>
                       persistSettings({
                         ...settings,
-                        pet: { ...settings.pet, soundVolume: Number(e.target.value) },
+                        general: { ...settings.general, soundVolume: Number(e.target.value) },
                       })
                     }
                   />
-                  <span className="mgr-volume-val">{settings.pet.soundVolume ?? 80}%</span>
+                  <span className="mgr-volume-val">{settings.general.soundVolume ?? 80}%</span>
                 </div>
               </div>
 

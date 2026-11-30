@@ -2,7 +2,7 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
   "description": "Default capabilities for AI Pet Antigravity",
-  "windows": ["main", "popup", "manager"],
+  "windows": ["main", "popup", "manager", "companion-*"],
   "permissions": [
     "core:default",
     "core:window:allow-start-dragging",

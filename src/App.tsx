@@ -4,6 +4,7 @@ import { emit, listen } from "@tauri-apps/api/event";
 import { BlackCat } from "./components/BlackCat";
 import { processPetChat } from "./data/chatAgent";
 import { pickDialogue } from "./data/dialogues";
+import { getResolvedPetConfig } from "./data/pets";
 import {
   playCatSound,
   setCatMasterVolume,
@@ -47,7 +48,8 @@ async function generateAiReminder(
   return `Meow! Bạn còn ${pending.length} việc chưa xong. Ưu tiên: "${first.text.replace(/\*\*/g, "")}" (${first.sourceName})`;
 }
 
-export default function App() {
+export default function App({ companionPetId }: { companionPetId?: string } = {}) {
+  const isCompanion = Boolean(companionPetId);
   const [settings, setSettings] = useState<AppSettings | null>(null);
   const [todos, setTodos] = useState<TodoItem[]>([]);
   const [todoFiles, setTodoFiles] = useState<TodoFileDocument[]>([]);
@@ -63,12 +65,11 @@ export default function App() {
     },
   ]);
   const [chatLoading, setChatLoading] = useState(false);
-  const [bubbleText, setBubbleText] = useState<string | null>(
-    "Meow~ Nhấn vào mình để xem todos nhé!"
-  );
+  const [bubbleText, setBubbleText] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  const [facingLeft, setFacingLeft] = useState(false);
-  const walkOnTaskbar = settings?.pet.walkOnTaskbar ?? true;
+  const dirRef = useRef<number>(isCompanion && Math.random() < 0.5 ? -1 : 1);
+  const [facingLeft, setFacingLeft] = useState(() => dirRef.current < 0);
+  const walkOnTaskbar = settings?.general.walkOnTaskbar ?? true;
 
   // Refs so the walking loop never resets position when mood/panel changes
   const catCenterXRef = useRef<number | null>(null);
@@ -87,11 +88,14 @@ export default function App() {
     winY: number;
   } | null>(null);
   const dragMoveInFlightRef = useRef<boolean>(false);
-  const dirRef = useRef<number>(1);
   const panelOpenRef = useRef(panelOpen);
   const moodRef = useRef(mood);
+  const settingsRef = useRef(settings);
   const todosRef = useRef(todos);
   const todoFilesRef = useRef(todoFiles);
+  const chatMessagesRef = useRef(chatMessages);
+  const chatLoadingRef = useRef(chatLoading);
+  const loadingRef = useRef(loading);
   const bubbleTextRef = useRef(bubbleText);
   const bubbleTimerRef = useRef<number | null>(null);
   const lastLineRef = useRef<string | null>(null);
@@ -101,15 +105,41 @@ export default function App() {
 
   panelOpenRef.current = panelOpen;
   moodRef.current = mood;
+  settingsRef.current = settings;
   todosRef.current = todos;
   todoFilesRef.current = todoFiles;
+  chatMessagesRef.current = chatMessages;
+  chatLoadingRef.current = chatLoading;
+  loadingRef.current = loading;
   bubbleTextRef.current = bubbleText;
   pendingCountRef.current = todos.filter((t) => !t.completed).length;
-  soundEnabledRef.current = settings?.pet.soundEnabled ?? true;
-  setCatMasterVolume(settings?.pet.soundVolume ?? 80);
-  if (!soundEnabledRef.current) {
-    stopPurrSound();
-  }
+  soundEnabledRef.current = settings?.general.soundEnabled ?? true;
+
+  useEffect(() => {
+    setCatMasterVolume(settings?.general.soundVolume ?? 80);
+    if (!(settings?.general.soundEnabled ?? true)) {
+      stopPurrSound();
+    }
+  }, [settings?.general.soundVolume, settings?.general.soundEnabled]);
+
+  const primaryPetId =
+    settings?.pets.find((p) => p.enabled)?.id ??
+    settings?.pets[0]?.id ??
+    "mochi";
+  const activePetId = companionPetId ?? primaryPetId;
+  const resolvedConfig = getResolvedPetConfig(settings?.pets, activePetId);
+  const petName = resolvedConfig.name;
+  const assignedMenuId = resolvedConfig.menuId;
+  const activePetIdRef = useRef(activePetId);
+  const assignedMenuIdRef = useRef(assignedMenuId);
+  const petNameRef = useRef(petName);
+  const activePopupOwnerRef = useRef<string | null>(null);
+  const activeBubbleOwnerRef = useRef<string | null>(null);
+  const isHoveredRef = useRef<boolean>(false);
+  const hoverLeaveTimerRef = useRef<number | null>(null);
+  activePetIdRef.current = activePetId;
+  assignedMenuIdRef.current = assignedMenuId;
+  petNameRef.current = petName;
 
   const setMoodSafe = useCallback(
     (nextMood: CatMood, silentSound = false): boolean => {
@@ -131,54 +161,133 @@ export default function App() {
     []
   );
 
-  const showBubble = useCallback((text: string, autoHideMs = 5500) => {
-    if (panelOpenRef.current) return;
-    lastLineRef.current = text;
-    setBubbleText(text);
-    if (bubbleTimerRef.current) {
-      window.clearTimeout(bubbleTimerRef.current);
+  const showBubble = useCallback(
+    (text: string, autoHideMs = 5500) => {
+      if (isCompanion || panelOpenRef.current) return;
+      if (activePopupOwnerRef.current !== null) return;
+      lastLineRef.current = text;
+      activeBubbleOwnerRef.current = activePetIdRef.current;
+      if (isTauri()) {
+        emit("bubble-owner-changed", {
+          ownerPetId: activePetIdRef.current,
+        }).catch(() => {});
+      }
+      setBubbleText(text);
+      if (bubbleTimerRef.current) {
+        window.clearTimeout(bubbleTimerRef.current);
+      }
+      if (autoHideMs > 0) {
+        bubbleTimerRef.current = window.setTimeout(() => {
+          if (!isHoveredRef.current) {
+            if (activeBubbleOwnerRef.current === activePetIdRef.current) {
+              activeBubbleOwnerRef.current = null;
+            }
+            setBubbleText(null);
+          }
+        }, autoHideMs);
+      }
+    },
+    [isCompanion]
+  );
+
+  const handleHoverChange = useCallback((hovered: boolean) => {
+    if (hoverLeaveTimerRef.current) {
+      window.clearTimeout(hoverLeaveTimerRef.current);
+      hoverLeaveTimerRef.current = null;
     }
-    if (autoHideMs > 0) {
-      bubbleTimerRef.current = window.setTimeout(() => {
+    if (hovered) {
+      if (isHoveredRef.current) return;
+      isHoveredRef.current = true;
+      if (bubbleTimerRef.current) {
+        window.clearTimeout(bubbleTimerRef.current);
+        bubbleTimerRef.current = null;
+      }
+      if (panelOpenRef.current || activePopupOwnerRef.current !== null) return;
+      if (bubbleTextRef.current) return;
+      const line = pickDialogue(
+        moodRef.current,
+        todosRef.current,
+        lastLineRef.current
+      );
+      lastLineRef.current = line;
+      activeBubbleOwnerRef.current = activePetIdRef.current;
+      if (isTauri()) {
+        emit("bubble-owner-changed", {
+          ownerPetId: activePetIdRef.current,
+        }).catch(() => {});
+      }
+      setBubbleText(line);
+    } else {
+      hoverLeaveTimerRef.current = window.setTimeout(() => {
+        hoverLeaveTimerRef.current = null;
+        isHoveredRef.current = false;
+        if (activeBubbleOwnerRef.current === activePetIdRef.current) {
+          activeBubbleOwnerRef.current = null;
+          if (isTauri()) {
+            emit("bubble-owner-changed", { ownerPetId: null }).catch(() => {});
+          }
+        }
         setBubbleText(null);
-      }, autoHideMs);
+      }, 120);
     }
   }, []);
 
-  const syncPopupWindow = useCallback(async (focus = false) => {
-    if (!isTauri()) return;
-    const area = workAreaRef.current;
-    if (!area || catCenterXRef.current === null || currentYRef.current === null) return;
+  const syncPopupWindow = useCallback(
+    async (focus = false) => {
+      if (!isTauri()) return;
+      if (
+        activePopupOwnerRef.current !== null &&
+        activePopupOwnerRef.current !== activePetIdRef.current
+      ) {
+        return;
+      }
+      if (
+        !panelOpenRef.current &&
+        activeBubbleOwnerRef.current !== null &&
+        activeBubbleOwnerRef.current !== activePetIdRef.current
+      ) {
+        return;
+      }
+      if (isCompanion && !panelOpenRef.current && !bubbleTextRef.current) {
+        return;
+      }
+      const area = workAreaRef.current;
+      if (!area || catCenterXRef.current === null || currentYRef.current === null) return;
 
-    const visible = panelOpenRef.current || Boolean(bubbleTextRef.current);
-    const width = panelOpenRef.current ? 380 : 340;
-    const height = panelOpenRef.current ? 360 : 95;
+      const visible = panelOpenRef.current || Boolean(bubbleTextRef.current);
+      const width = panelOpenRef.current ? 380 : 340;
+      const height = panelOpenRef.current ? 360 : 95;
 
     const dpr = window.devicePixelRatio || 1;
     const catVisualTopY = Math.round(currentYRef.current + 62 * dpr);
 
     try {
       await invoke("sync_popup_window", {
-        catCenterX: catCenterXRef.current,
-        catTopY: catVisualTopY,
-        width,
-        height,
-        visible,
-        focus,
+        params: {
+          catCenterX: catCenterXRef.current,
+          catTopY: catVisualTopY,
+          width,
+          height,
+          visible,
+          focus,
+        },
       });
     } catch {
       // ignore popup sync errors
     }
-  }, []);
+  }, [isCompanion]);
 
   // Push state & bounds to popup window whenever UI state changes (main window NEVER resizes!)
   const prevPanelOpenRef = useRef(false);
+  const displacedByOtherCatRef = useRef(false);
   useEffect(() => {
-    if (panelOpen && !prevPanelOpenRef.current) {
+    const wasPanelOpen = prevPanelOpenRef.current;
+    if (panelOpen && !wasPanelOpen) {
+      displacedByOtherCatRef.current = false;
       sitExitUntilRef.current = 0;
       sitEnterUntilRef.current = performance.now() + 900;
       setMoodSafe("sit-enter");
-    } else if (!panelOpen && prevPanelOpenRef.current) {
+    } else if (!panelOpen && wasPanelOpen) {
       sitEnterUntilRef.current = 0;
       sitExitUntilRef.current = performance.now() + 810;
       setMoodSafe("sit-exit");
@@ -186,7 +295,35 @@ export default function App() {
     prevPanelOpenRef.current = panelOpen;
 
     if (!isTauri()) return;
+    if (!panelOpen && displacedByOtherCatRef.current) {
+      displacedByOtherCatRef.current = false;
+      return;
+    }
+    if (
+      activePopupOwnerRef.current !== null &&
+      activePopupOwnerRef.current !== activePetId
+    ) {
+      return;
+    }
+    if (
+      !panelOpen &&
+      !wasPanelOpen &&
+      activeBubbleOwnerRef.current !== null &&
+      activeBubbleOwnerRef.current !== activePetId
+    ) {
+      return;
+    }
+    if (isCompanion && !panelOpen && !wasPanelOpen && !bubbleText && activeBubbleOwnerRef.current !== null) {
+      return;
+    }
+    if (!panelOpen && wasPanelOpen) {
+      activePopupOwnerRef.current = null;
+      emit("popup-owner-changed", { ownerPetId: null }).catch(() => {});
+    }
     emit("popup-state", {
+      ownerPetId: activePetId,
+      ownerPetName: petName,
+      menuId: assignedMenuId,
       bubbleText,
       chatMessages,
       chatLoading,
@@ -198,6 +335,9 @@ export default function App() {
     }).catch(() => {});
     syncPopupWindow(panelOpen);
   }, [
+    activePetId,
+    petName,
+    assignedMenuId,
     bubbleText,
     chatMessages,
     chatLoading,
@@ -207,6 +347,7 @@ export default function App() {
     settings,
     walkOnTaskbar,
     loading,
+    isCompanion,
     syncPopupWindow,
   ]);
 
@@ -241,7 +382,8 @@ export default function App() {
         const area = await invoke<WorkAreaInfo>("get_work_area");
         workAreaRef.current = area;
         if (catCenterXRef.current === null) {
-          catCenterXRef.current = Math.round(area.x + area.width * 0.7);
+          const ratio = isCompanion ? 0.25 + Math.random() * 0.5 : 0.7;
+          catCenterXRef.current = Math.round(area.x + area.width * ratio);
         }
         const taskbarY = area.y + area.height - area.windowHeight;
         currentYRef.current = taskbarY;
@@ -289,7 +431,7 @@ export default function App() {
         }
       }
     },
-    [loadData, showBubble]
+    [loadData, showBubble, setMoodSafe]
   );
 
   const handleChatSubmit = useCallback(
@@ -330,7 +472,7 @@ export default function App() {
 
   // Poll Antigravity IDE completion events (written by Antigravity Stop hook)
   useEffect(() => {
-    if (!isTauri()) return;
+    if (isCompanion || !isTauri()) return;
     let lastTs = Date.now();
     const timer = window.setInterval(async () => {
       try {
@@ -357,60 +499,109 @@ export default function App() {
       }
     }, 2000);
     return () => window.clearInterval(timer);
-  }, [setMoodSafe, showBubble]);
+  }, [isCompanion, setMoodSafe, showBubble]);
 
-  const petName = settings?.pet.name?.trim() || "Mochi";
-
-  // Poll shared setting.json so changes from Dashboard apply live
+  // Listen for immediate settings updates + fallback poll for manual setting.json edits
   useEffect(() => {
     if (!isTauri()) return;
+    const unlistenSettings = listen<AppSettings>("settings-updated", (event) => {
+      setSettings(event.payload);
+    });
     const id = setInterval(async () => {
       try {
         const latest = await invoke<AppSettings>("get_settings");
-        let sourcesChanged = false;
-        setSettings((prev) => {
-          if (!prev) return latest;
-          if (JSON.stringify(prev) === JSON.stringify(latest)) return prev;
-          if (prev.pet.alwaysOnTop !== latest.pet.alwaysOnTop) {
-            invoke("update_settings", { settings: latest }).catch(() => {});
-          }
-          if (JSON.stringify(prev.todoSources) !== JSON.stringify(latest.todoSources)) {
-            sourcesChanged = true;
-          }
-          return latest;
-        });
+        const prev = settingsRef.current;
+        if (prev && JSON.stringify(prev) === JSON.stringify(latest)) {
+          return;
+        }
+        const sourcesChanged =
+          !prev ||
+          JSON.stringify(prev.todoSources) !== JSON.stringify(latest.todoSources);
+        setSettings(latest);
         if (sourcesChanged) {
           loadData();
         }
       } catch {
         // ignore transient read errors
       }
-    }, 2000);
-    return () => clearInterval(id);
+    }, 5000);
+    return () => {
+      clearInterval(id);
+      unlistenSettings.then((fn) => fn());
+    };
   }, [loadData]);
 
-  // Listen to events from popup window
+  // Listen to events from popup window & coordinate popup ownership across cats
   useEffect(() => {
     if (!isTauri()) return;
+    const unlistenOwner = listen<{ ownerPetId: string | null }>(
+      "popup-owner-changed",
+      (e) => {
+        activePopupOwnerRef.current = e.payload.ownerPetId;
+        if (
+          e.payload.ownerPetId !== null &&
+          e.payload.ownerPetId !== activePetIdRef.current &&
+          panelOpenRef.current
+        ) {
+          displacedByOtherCatRef.current = true;
+          setPanelOpen(false);
+        }
+      }
+    );
+
+    const unlistenBubbleOwner = listen<{ ownerPetId: string | null }>(
+      "bubble-owner-changed",
+      (e) => {
+        activeBubbleOwnerRef.current = e.payload.ownerPetId;
+        if (
+          e.payload.ownerPetId !== null &&
+          e.payload.ownerPetId !== activePetIdRef.current &&
+          bubbleTextRef.current
+        ) {
+          setBubbleText(null);
+        }
+      }
+    );
+
     const unlistenReady = listen("popup-ready", () => {
+      if (isCompanion && !panelOpenRef.current && !bubbleTextRef.current) return;
+      if (
+        activePopupOwnerRef.current !== null &&
+        activePopupOwnerRef.current !== activePetIdRef.current
+      ) {
+        return;
+      }
+      if (
+        !panelOpenRef.current &&
+        activeBubbleOwnerRef.current !== null &&
+        activeBubbleOwnerRef.current !== activePetIdRef.current
+      ) {
+        return;
+      }
       emit("popup-state", {
+        ownerPetId: activePetIdRef.current,
+        ownerPetName: petNameRef.current,
+        menuId: assignedMenuIdRef.current,
         bubbleText: bubbleTextRef.current,
-        chatMessages,
-        chatLoading,
+        chatMessages: chatMessagesRef.current,
+        chatLoading: chatLoadingRef.current,
         panelOpen: panelOpenRef.current,
         todos: todosRef.current,
         todoFiles: todoFilesRef.current,
-        settings,
-        loading,
+        settings: settingsRef.current,
+        loading: loadingRef.current,
       }).catch(() => {});
     });
 
     const unlistenAction = listen<{
       type: string;
+      targetPetId?: string;
       item?: TodoItem;
       text?: string;
     }>("popup-action", async (e) => {
       const act = e.payload;
+      if (act.targetPetId && act.targetPetId !== activePetIdRef.current) return;
+      if (!act.targetPetId && isCompanion) return;
       switch (act.type) {
         case "close-bubble":
           setBubbleText(null);
@@ -431,18 +622,12 @@ export default function App() {
     });
 
     return () => {
+      unlistenOwner.then((fn) => fn());
+      unlistenBubbleOwner.then((fn) => fn());
       unlistenReady.then((fn) => fn());
       unlistenAction.then((fn) => fn());
     };
-  }, [
-    settings,
-    chatMessages,
-    chatLoading,
-    loading,
-    handleToggleTodo,
-    handleChatSubmit,
-    loadData,
-  ]);
+  }, [isCompanion, handleToggleTodo, handleChatSubmit, loadData]);
 
   const handleDragStart = useCallback(async (screenX: number, screenY: number) => {
     isDraggingRef.current = true;
@@ -688,22 +873,6 @@ export default function App() {
         if (setMoodSafe(nextPhase)) {
           phase = nextPhase;
           phaseElapsedMs = 0;
-          if (nextPhase === "reminding") {
-            showBubble(
-              pickDialogue("reminding", todosRef.current, lastLineRef.current),
-              4500
-            );
-          } else if (nextPhase === "sleeping") {
-            showBubble(
-              pickDialogue("sleeping", todosRef.current, lastLineRef.current),
-              4000
-            );
-          } else if (Math.random() < 0.65) {
-            showBubble(
-              pickDialogue("idle", todosRef.current, lastLineRef.current),
-              3400
-            );
-          }
         }
         return;
       }
@@ -716,12 +885,6 @@ export default function App() {
         if (setMoodSafe("walk")) {
           phase = "walk";
           phaseElapsedMs = 0;
-          if (Math.random() < 0.4) {
-            showBubble(
-              pickDialogue("walk", todosRef.current, lastLineRef.current),
-              3500
-            );
-          }
         }
       }
 
@@ -780,20 +943,22 @@ export default function App() {
   }, [walkOnTaskbar, showBubble, setMoodSafe, syncPopupWindow]);
 
   // Periodic reminder timer
+  const reminderMinutes = settings?.reminder.intervalMinutes ?? 30;
   useEffect(() => {
-    const minutes = settings?.reminder.intervalMinutes ?? 30;
-    const ms = Math.max(1, minutes) * 60 * 1000;
+    if (isCompanion) return;
+    const ms = Math.max(1, reminderMinutes) * 60 * 1000;
 
     const timer = window.setInterval(async () => {
-      if (!settings) return;
-      const msg = await generateAiReminder(todos, petName);
+      if (!settingsRef.current) return;
+      const currentTodos = todosRef.current;
+      const msg = await generateAiReminder(currentTodos, petNameRef.current);
       showBubble(msg, 6000);
-      const pending = todos.some((t) => !t.completed);
+      const pending = currentTodos.some((t) => !t.completed);
       setMoodSafe(pending ? "reminding" : "idle");
     }, ms);
 
     return () => window.clearInterval(timer);
-  }, [settings, todos, showBubble, setMoodSafe]);
+  }, [isCompanion, reminderMinutes, showBubble, setMoodSafe]);
 
   return (
     <div
@@ -802,20 +967,34 @@ export default function App() {
     >
       <div style={{ transform: "translateY(3px)" }}>
         <BlackCat
-          petId={settings?.pet.activePetId}
+          petId={activePetId}
           mood={mood}
-        facingLeft={facingLeft}
-        onClick={() =>
-          setPanelOpen((v) => {
-            const next = !v;
-            if (next) setBubbleText(null);
-            return next;
-          })
-        }
-        onDragStart={handleDragStart}
-        onDragMove={handleDragMove}
-        onDragEnd={syncPosAfterDrag}
-      />
+          facingLeft={facingLeft}
+          onHoverChange={handleHoverChange}
+          onClick={() => {
+            if (assignedMenuId === "none") {
+              happyUntilRef.current = performance.now() + 2000;
+              setMoodSafe("happy");
+              return;
+            }
+            setPanelOpen((v) => {
+              const next = !v;
+              if (next) {
+                setBubbleText(null);
+                activePopupOwnerRef.current = activePetId;
+                if (isTauri()) {
+                  emit("popup-owner-changed", { ownerPetId: activePetId }).catch(
+                    () => {}
+                  );
+                }
+              }
+              return next;
+            });
+          }}
+          onDragStart={handleDragStart}
+          onDragMove={handleDragMove}
+          onDragEnd={syncPosAfterDrag}
+        />
       </div>
     </div>
   );

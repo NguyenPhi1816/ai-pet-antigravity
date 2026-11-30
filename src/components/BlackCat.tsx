@@ -7,6 +7,7 @@ interface BlackCatProps {
   mood: CatMood;
   facingLeft?: boolean;
   onClick: () => void;
+  onHoverChange?: (hovered: boolean) => void;
   onDragStart?: (screenX: number, screenY: number) => void;
   onDragMove?: (screenX: number, screenY: number) => void;
   onDragEnd?: () => void;
@@ -19,6 +20,7 @@ export const BlackCat: React.FC<BlackCatProps> = ({
   mood,
   facingLeft = false,
   onClick,
+  onHoverChange,
   onDragStart,
   onDragMove,
   onDragEnd,
@@ -35,6 +37,8 @@ export const BlackCat: React.FC<BlackCatProps> = ({
   return (
     <div
       className={`cat-container mood-${mood}`}
+      onPointerEnter={() => onHoverChange?.(true)}
+      onPointerLeave={() => onHoverChange?.(false)}
       onPointerDown={(e) => {
         if (e.button !== 0) return;
         e.currentTarget.setPointerCapture(e.pointerId);
@@ -83,7 +87,6 @@ export const BlackCat: React.FC<BlackCatProps> = ({
           onDragEnd?.();
         }
       }}
-      title="Kéo để di chuyển • Nhấn để xem Todos"
     >
       <div
         className="cat-flip"

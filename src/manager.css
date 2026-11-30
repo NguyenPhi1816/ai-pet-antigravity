@@ -289,11 +289,17 @@
   display: flex;
   gap: 14px;
   align-items: center;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.mgr-cat-card:hover {
+  border-color: #3b4254;
 }
 
 .mgr-cat-card.active {
   border-color: #f59e0b;
-  background: rgba(245, 158, 11, 0.05);
+  background: rgba(245, 158, 11, 0.06);
 }
 
 .mgr-cat-thumb {
@@ -388,6 +394,40 @@
   height: 18px;
   accent-color: #f59e0b;
   cursor: pointer;
+}
+
+.mgr-toggle-pill {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  width: 38px;
+  height: 22px;
+  border-radius: 999px;
+  background: #2b313e;
+  border: 1px solid #3a4254;
+  cursor: pointer;
+  transition: background 0.18s ease, border-color 0.18s ease;
+  flex-shrink: 0;
+  padding: 0;
+}
+
+.mgr-toggle-pill.on {
+  background: #f59e0b;
+  border-color: #f59e0b;
+}
+
+.mgr-toggle-knob {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  transform: translateX(2px);
+  transition: transform 0.18s ease;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+}
+
+.mgr-toggle-pill.on .mgr-toggle-knob {
+  transform: translateX(18px);
 }
 
 .mgr-source-row {

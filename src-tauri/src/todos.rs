@@ -70,15 +70,18 @@ fn parse_markdown_file(source_name: &str, file_path: &Path) -> Vec<TodoItem> {
         let leading_spaces = line.len().saturating_sub(trimmed.len());
         let level = if leading_spaces >= 2 { 1 } else { 0 };
 
-        let parsed = if let Some(rest) = trimmed.strip_prefix("- [ ] ") {
-            Some((rest.trim().to_string(), false))
-        } else if let Some(rest) = trimmed
-            .strip_prefix("- [x] ")
-            .or_else(|| trimmed.strip_prefix("- [X] "))
+        let parsed = if let Some(rest) = trimmed
+            .strip_prefix("- [ ] ")
+            .or_else(|| trimmed.strip_prefix("* [ ] "))
         {
-            Some((rest.trim().to_string(), true))
+            Some((rest.trim().to_string(), false))
         } else {
-            None
+            trimmed
+                .strip_prefix("- [x] ")
+                .or_else(|| trimmed.strip_prefix("- [X] "))
+                .or_else(|| trimmed.strip_prefix("* [x] "))
+                .or_else(|| trimmed.strip_prefix("* [X] "))
+                .map(|rest| (rest.trim().to_string(), true))
         };
 
         if let Some((text, completed)) = parsed {
@@ -198,9 +201,10 @@ pub fn toggle_markdown_todo(file_path: &str, line_number: usize, completed: bool
     };
     lines[line_number - 1] = updated;
 
-    let mut out = lines.join("\n");
+    let line_ending = if content.contains("\r\n") { "\r\n" } else { "\n" };
+    let mut out = lines.join(line_ending);
     if content.ends_with('\n') {
-        out.push('\n');
+        out.push_str(line_ending);
     }
     fs::write(file_path, out).map_err(|e| format!("Cannot write todo file {file_path}: {e}"))
 }

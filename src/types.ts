@@ -1,10 +1,17 @@
-export interface PetSettings {
-  activePetId?: string;
-  name: string;
+export type PetMenuId = "todos" | "token-usage" | "none" | (string & {});
+
+export interface GeneralPetSettings {
   alwaysOnTop: boolean;
-  walkOnTaskbar?: boolean;
-  soundEnabled?: boolean;
-  soundVolume?: number;
+  walkOnTaskbar: boolean;
+  soundEnabled: boolean;
+  soundVolume: number;
+}
+
+export interface PetProfileConfig {
+  id: string;
+  name: string;
+  menuId: PetMenuId;
+  enabled: boolean;
 }
 
 export interface StartupSettings {
@@ -22,7 +29,8 @@ export interface TodoSource {
 }
 
 export interface AppSettings {
-  pet: PetSettings;
+  general: GeneralPetSettings;
+  pets: PetProfileConfig[];
   startup: StartupSettings;
   reminder: ReminderSettings;
   todoSources: TodoSource[];
@@ -64,4 +72,41 @@ export interface WorkAreaInfo {
   height: number;
   windowWidth: number;
   windowHeight: number;
+}
+
+export interface AvailableModelInfo {
+  id: string;
+  displayName: string;
+}
+
+export interface QuotaEntry {
+  group: string;
+  windowLabel: string;
+  remainingPercent: number;
+  resetAt: string;
+}
+
+export interface ModelUsageSummary {
+  modelId: string;
+  displayName: string;
+  requests: number;
+  inputTokens: number;
+  cacheReadTokens: number;
+  outputTokens: number;
+  totalTokens: number;
+  lastUsedAt?: string | null;
+}
+
+export interface TokenUsageReport {
+  totalRequests: number;
+  totalInputTokens: number;
+  totalCacheReadTokens: number;
+  totalOutputTokens: number;
+  totalTokens: number;
+  todayTokens: number;
+  todayRequests: number;
+  conversationCount: number;
+  models: ModelUsageSummary[];
+  availableModels: AvailableModelInfo[];
+  scannedAtMs: number;
 }

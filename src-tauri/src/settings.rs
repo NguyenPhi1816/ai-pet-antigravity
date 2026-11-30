@@ -7,25 +7,14 @@ fn default_true() -> bool {
     true
 }
 
-fn default_pet_id() -> String {
-    "mochi".to_string()
-}
-
-fn default_pet_name() -> String {
-    "Mochi".to_string()
-}
-
 fn default_sound_volume() -> u8 {
     80
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct PetSettings {
-    #[serde(default = "default_pet_id")]
-    pub active_pet_id: String,
-    #[serde(default = "default_pet_name")]
-    pub name: String,
+pub struct GeneralPetSettings {
+    #[serde(default = "default_true")]
     pub always_on_top: bool,
     #[serde(default = "default_true")]
     pub walk_on_taskbar: bool,
@@ -33,6 +22,44 @@ pub struct PetSettings {
     pub sound_enabled: bool,
     #[serde(default = "default_sound_volume")]
     pub sound_volume: u8,
+}
+
+impl Default for GeneralPetSettings {
+    fn default() -> Self {
+        Self {
+            always_on_top: true,
+            walk_on_taskbar: true,
+            sound_enabled: true,
+            sound_volume: 80,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PetProfileConfig {
+    pub id: String,
+    pub name: String,
+    pub menu_id: String,
+    #[serde(default = "default_true")]
+    pub enabled: bool,
+}
+
+fn default_pets() -> Vec<PetProfileConfig> {
+    vec![
+        PetProfileConfig {
+            id: "mochi".to_string(),
+            name: "Mochi".to_string(),
+            menu_id: "todos".to_string(),
+            enabled: true,
+        },
+        PetProfileConfig {
+            id: "chaneo".to_string(),
+            name: "Chà Neo".to_string(),
+            menu_id: "token-usage".to_string(),
+            enabled: true,
+        },
+    ]
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -58,7 +85,10 @@ pub struct TodoSource {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AppSettings {
-    pub pet: PetSettings,
+    #[serde(default)]
+    pub general: GeneralPetSettings,
+    #[serde(default = "default_pets")]
+    pub pets: Vec<PetProfileConfig>,
     pub startup: StartupSettings,
     pub reminder: ReminderSettings,
     pub todo_sources: Vec<TodoSource>,
@@ -85,14 +115,8 @@ pub fn default_personal_todo_path(app: &AppHandle) -> Result<PathBuf, String> {
 
 fn default_settings(personal_todo_path: &str) -> AppSettings {
     AppSettings {
-        pet: PetSettings {
-            active_pet_id: "mochi".to_string(),
-            name: "Mochi".to_string(),
-            always_on_top: true,
-            walk_on_taskbar: true,
-            sound_enabled: true,
-            sound_volume: 80,
-        },
+        general: GeneralPetSettings::default(),
+        pets: default_pets(),
         startup: StartupSettings {
             auto_start_with_windows: true,
         },
@@ -127,7 +151,61 @@ pub fn load_or_create_settings(app: &AppHandle) -> Result<AppSettings, String> {
 
     let raw = fs::read_to_string(&settings_path)
         .map_err(|e| format!("Failed to read setting.json: {e}"))?;
-    serde_json::from_str::<AppSettings>(&raw)
+    let val: serde_json::Value = serde_json::from_str(&raw)
+        .map_err(|e| format!("Invalid setting.json format: {e}"))?;
+
+    // Auto-migrate legacy "pet" object to "general" + "pets" array
+    if val.get("pet").is_some() && (val.get("general").is_none() || val.get("pets").is_none()) {
+        let mut settings: AppSettings = serde_json::from_value(val.clone())
+            .map_err(|e| format!("Failed to migrate setting.json: {e}"))?;
+
+        if let Some(pet_obj) = val.get("pet").and_then(|v| v.as_object()) {
+            if let Some(v) = pet_obj.get("alwaysOnTop").and_then(|v| v.as_bool()) {
+                settings.general.always_on_top = v;
+            }
+            if let Some(v) = pet_obj.get("walkOnTaskbar").and_then(|v| v.as_bool()) {
+                settings.general.walk_on_taskbar = v;
+            }
+            if let Some(v) = pet_obj.get("soundEnabled").and_then(|v| v.as_bool()) {
+                settings.general.sound_enabled = v;
+            }
+            if let Some(v) = pet_obj.get("soundVolume").and_then(|v| v.as_u64()) {
+                settings.general.sound_volume = v.min(100) as u8;
+            }
+
+            let active_id = pet_obj
+                .get("activePetId")
+                .and_then(|v| v.as_str())
+                .unwrap_or("mochi");
+            let active_name = pet_obj
+                .get("name")
+                .and_then(|v| v.as_str())
+                .unwrap_or("Mochi");
+            let companions: Vec<String> = pet_obj
+                .get("companionPetIds")
+                .and_then(|v| v.as_array())
+                .map(|arr| {
+                    arr.iter()
+                        .filter_map(|x| x.as_str().map(String::from))
+                        .collect()
+                })
+                .unwrap_or_else(|| vec!["chaneo".to_string()]);
+
+            for p in &mut settings.pets {
+                if p.id == active_id {
+                    p.name = active_name.to_string();
+                    p.enabled = true;
+                } else {
+                    p.enabled = companions.contains(&p.id);
+                }
+            }
+        }
+
+        let _ = save_settings(app, &settings);
+        return Ok(settings);
+    }
+
+    serde_json::from_value::<AppSettings>(val)
         .map_err(|e| format!("Invalid setting.json format: {e}"))
 }
 
